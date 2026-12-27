@@ -1,0 +1,55 @@
+--- a/src/Lawn/System/SaveGame.cpp
++++ b/src/Lawn/System/SaveGame.cpp
+@@ -40,6 +40,7 @@
+ #include "DataSync.h"
+ #include "misc/Buffer.h"
+ #include <algorithm>
++#include <chrono>
+ #include <cstdint>
+ #include <memory>
+ #include <type_traits>
+@@ -94,6 +95,28 @@
+ 
+ static constexpr const uint32_t SAVE4_CHUNK_VERSION = 1U;
+ 
++// A save state restores the board snapshot, but random decisions made after
++// loading should not replay the same sequence. In particular, zombie lane
++// selection and conveyor-belt seed selection both use Sexy::Rand().
++static void ReseedRuntimeRandomAfterLoad(Board* theBoard)
++{
++	static uint32_t sLoadCounter = 0;
++	const uint64_t aClockValue = static_cast<uint64_t>(
++		std::chrono::steady_clock::now().time_since_epoch().count());
++	uint64_t aSeedMix = aClockValue;
++	aSeedMix ^= static_cast<uint64_t>(reinterpret_cast<uintptr_t>(theBoard));
++	aSeedMix ^= static_cast<uint64_t>(theBoard->mMainCounter) << 32;
++	aSeedMix ^= static_cast<uint64_t>(++sLoadCounter) * 0x9E3779B97F4A7C15ULL;
++	// SplitMix64 finalizer spreads the clock, board, and per-load data into
++	// a 32-bit seed, including when the same slot is loaded repeatedly.
++	aSeedMix = (aSeedMix ^ (aSeedMix >> 30)) * 0xBF58476D1CE4E5B9ULL;
++	aSeedMix = (aSeedMix ^ (aSeedMix >> 27)) * 0x94D049BB133111EBULL;
++	aSeedMix ^= aSeedMix >> 31;
++	const uint32_t aSeed = static_cast<uint32_t>(aSeedMix ^ (aSeedMix >> 32));
++	theBoard->mApp->mRandSeed = aSeed;
++	Sexy::SRand(aSeed);
++}
++
+ static void AppendU32LE(std::vector<unsigned char>& theOut, uint32_t theValue)
+ {
+ 	unsigned char aBytes[4];
+@@ -2288,6 +2311,7 @@
+ 		return false;
+ 
+ 	FixBoardAfterLoad(theBoard);
++	ReseedRuntimeRandomAfterLoad(theBoard);
+ 	theBoard->mApp->mGameScene = GameScenes::SCENE_PLAYING;
+ 	return true;
+ }
+@@ -2786,6 +2810,7 @@
+ 
+ 	PvzpLogLn("Loaded save game (legacy)");
+ 	FixBoardAfterLoad(theBoard);
++	ReseedRuntimeRandomAfterLoad(theBoard);
+ 	theBoard->mApp->mGameScene = GameScenes::SCENE_PLAYING;
+ 	return true;
+ }

@@ -90,6 +90,14 @@ jobs:
           test -f "$GITHUB_WORKSPACE/vcpkg.json"
           echo "PvZ source extraction OK."
 
+          # Older source archives do not include the post-load RNG fix yet.
+          # Apply it once; fixed archives already contain the helper and skip this patch.
+          if ! grep -q "ReseedRuntimeRandomAfterLoad" "$GITHUB_WORKSPACE/src/Lawn/System/SaveGame.cpp"; then
+            (cd "$GITHUB_WORKSPACE" && patch --forward -p1 < "$GITHUB_WORKSPACE/save-state-rng-fix.patch")
+          else
+            echo "Save-state RNG reseeding is already present."
+          fi
+
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
