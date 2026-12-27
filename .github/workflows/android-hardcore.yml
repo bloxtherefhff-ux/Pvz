@@ -250,7 +250,7 @@ jobs:
 
           settings = Path("android/settings.gradle")
           content = settings.read_text()
-          mirror = '        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\\n'
+          mirror = '        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\n'
           if mirror.strip() not in content:
               expected = "        mavenCentral()"
               if content.count(expected) != 2:
