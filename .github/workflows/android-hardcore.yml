@@ -34,33 +34,50 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="PvZ-Hardcore-GitHub-Ready.zip"
-          test -f "$ZIP_FILE"
           rm -rf extracted
           mkdir -p extracted
-          unzip -q "$ZIP_FILE" -d extracted
 
-          # The release ZIP may have either a flat root or one wrapper directory.
-          # Find the first directory that contains the actual PvZ project.
+          # Release uploads may contain a suffix in the filename (for example,
+          # "(2)") or use the verified backup name. Detect the project archive
+          # by its contents instead of depending on one exact filename.
           SOURCE_ROOT=""
-          if [ -f extracted/CMakeLists.txt ] && [ -d extracted/src ] && [ -d extracted/android ]; then
-            SOURCE_ROOT="extracted"
-          else
+          ZIP_FILE=""
+          shopt -s nullglob
+          for candidate_zip in \
+            PvZ-Hardcore-GitHub-Ready.zip \
+            PvZ-Hardcore-GitHub-Ready*.zip \
+            PvZ-Brutal-Android-FIXED*.zip \
+            *.zip
+          do
+            [ -f "$candidate_zip" ] || continue
+            rm -rf extracted
+            mkdir -p extracted
+            unzip -q "$candidate_zip" -d extracted
+
+            if [ -f extracted/CMakeLists.txt ] && [ -d extracted/src ] && [ -d extracted/android ]; then
+              SOURCE_ROOT="extracted"
+              ZIP_FILE="$candidate_zip"
+              break
+            fi
+
             while IFS= read -r -d '' candidate; do
               if [ -f "$candidate/CMakeLists.txt" ] && [ -d "$candidate/src" ] && [ -d "$candidate/android" ]; then
                 SOURCE_ROOT="$candidate"
+                ZIP_FILE="$candidate_zip"
                 break
               fi
             done < <(find extracted -type f -name CMakeLists.txt -print0 | xargs -0 -r -n1 dirname | tr '\n' '\0')
-          fi
+            [ -z "$SOURCE_ROOT" ] || break
+          done
 
           if [ -z "$SOURCE_ROOT" ]; then
-            echo "Could not locate PvZ project root."
-            echo "ZIP contents:"
-            find extracted -maxdepth 3 -print | sort
+            echo "Could not locate a PvZ project ZIP."
+            echo "Available ZIP files:"
+            printf '  %s\n' *.zip
             exit 1
           fi
 
+          echo "Using source archive: $ZIP_FILE"
           echo "Using source root: $SOURCE_ROOT"
 
           # Copy source without relying on a PvZ-Hardcore wrapper directory.
